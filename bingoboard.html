@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>IB Christmas Bingo</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts for festive typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-forest: #224235;
+      --frame-red: #9B2D30;
+      --cell-cream: #FFFEF2;
+      --title-gold: #F6DF6A;
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-forest);
+      color: #ffffff;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .font-serif-title {
+      font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    }
+
+    .font-script {
+      font-family: 'Dancing Script', cursive;
+    }
+
+    /* Fixed full-screen snow canvas overlay */
+    #snowCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 40;
+    }
+
+    /* Bingo cell 3:4 vertical rectangle */
+    .bingo-cell {
+      aspect-ratio: 3 / 4;
+      background-color: var(--cell-cream);
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .bingo-cell:active {
+      transform: scale(0.97);
+    }
+
+    /* Subtle fade-in for modals */
+    .modal-backdrop {
+      animation: fadeIn 0.18s ease-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+  </style>
+</head>
+<body class="relative min-h-screen flex flex-col items-center">
+  <!-- Falling & Accumulating Snow Canvas -->
+  <canvas id="snowCanvas" aria-hidden="true"></canvas>
+
+  <!-- Hidden Native Camera / File Input -->
+  <input
+    id="cameraInput"
+    type="file"
+    accept="image/*"
+    capture="environment"
+    class="hidden"
+  />
+
+  <!-- Main Content Container (generous mobile padding + bottom clearance for snowbank) -->
+  <main class="relative z-10 w-full max-w-[460px] px-5 sm:px-6 pt-8 sm:pt-10 pb-28 sm:pb-32 flex flex-col items-center">
+    <!-- Header -->
+    <header class="w-full text-center mb-5">
+      <h1
+        class="font-serif-title font-extrabold tracking-wide text-[28px] sm:text-[34px] leading-tight"
+        style="color: var(--title-gold); text-shadow: 0 2px 10px rgba(0,0,0,0.28);"
+      >
+        IB CHRISTMAS BINGO
+      </h1>
+      <div class="text-xl sm:text-2xl my-1.5 tracking-widest select-none" aria-hidden="true">
+        🎄 🎁 🦌
+      </div>
+      <p class="text-[11px] sm:text-xs font-bold uppercase tracking-[0.08em] text-white/95 mt-2">
+        FIND SOMEONE WHO:
+      </p>
+    </header>
+
+    <!-- 3x3 Bingo Board Frame -->
+    <section
+      aria-label="Christmas Bingo Board"
+      class="w-full rounded-[20px] p-2.5 sm:p-3 shadow-2xl"
+      style="background-color: var(--frame-red);"
+    >
+      <div id="bingoGrid" class="grid grid-cols-3 gap-2 sm:gap-2.5">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </section>
+
+    <!-- Status Bar -->
+    <section class="w-full mt-4">
+      <div
+        class="w-full rounded-2xl px-4 py-3 text-center shadow-lg"
+        style="background-color: var(--cell-cream); color: #1b2e26;"
+      >
+        <p id="progressText" class="text-[13px] sm:text-sm font-bold leading-snug">
+          0/9 unique squares completed to win
+        </p>
+        <p class="text-[10.5px] sm:text-[11px] text-neutral-600 mt-0.5 leading-snug">
+          Tap any square to take a photo, then enter the person's name.
+        </p>
+      </div>
+    </section>
+
+    <!-- Action Buttons -->
+    <section class="w-full mt-4 flex items-center justify-center gap-3">
+      <button
+        id="resetBtn"
+        type="button"
+        class="flex-1 max-w-[165px] rounded-full py-3 px-4 text-[12.5px] sm:text-[13px] font-bold text-white shadow-lg transition active:scale-95 flex items-center justify-center gap-1.5"
+        style="background-color: var(--frame-red);"
+      >
+        <span aria-hidden="true">↻</span>
+        <span>Reset board</span>
+      </button>
+
+      <button
+        id="primaryActionBtn"
+        type="button"
+        class="flex-[1.35] max-w-[235px] rounded-full py-3 px-4 text-[12.5px] sm:text-[13px] font-bold shadow-lg transition active:scale-95 flex items-center justify-center gap-1.5"
+        style="background-color: var(--cell-cream); color: #1b2e26;"
+      >
+        <span id="primaryActionLabel">Preview board</span>
+      </button>
+    </section>
+  </main>
+
+  <!-- Name Entry Modal -->
+  <div
+    id="nameModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-5 modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="nameModalTitle"
+  >
+    <div
+      class="w-full max-w-sm rounded-3xl p-5 shadow-2xl border-2"
+      style="background-color: var(--cell-cream); border-color: var(--frame-red); color: #1b2e26;"
+    >
+      <h2 id="nameModalTitle" class="font-serif-title text-xl font-bold text-center text-[#9B2D30]">
+        Great Catch!
+      </h2>
+      <p id="nameModalPrompt" class="text-xs text-center text-neutral-600 mt-1 mb-3"></p>
+
+      <!-- Photo thumbnail -->
+      <div class="w-32 h-40 mx-auto rounded-xl overflow-hidden shadow-md border border-neutral-200 bg-neutral-100 mb-4">
+        <img id="modalThumb" src="" alt="Captured preview" class="w-full h-full object-cover" />
+      </div>
+
+      <label for="personNameInput" class="block text-xs font-bold uppercase tracking-wide text-[#224235] mb-1.5">
+        Enter the person's name
+      </label>
+      <input
+        id="personNameInput"
+        type="text"
+        placeholder="e.g. Alex Tan"
+        autocomplete="off"
+        class="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#9B2D30]"
+      />
+      <p id="nameError" class="text-[11px] text-[#9B2D30] font-semibold mt-1 hidden">
+        Please enter a name before saving.
+      </p>
+
+      <div class="flex items-center gap-2.5 mt-4">
+        <button
+          id="cancelNameBtn"
+          type="button"
+          class="flex-1 rounded-full py-2.5 text-sm font-semibold bg-neutral-200 text-neutral-800 active:scale-95 transition"
+        >
+          Cancel
+        </button>
+        <button
+          id="saveNameBtn"
+          type="button"
+          class="flex-1 rounded-full py-2.5 text-sm font-bold text-white active:scale-95 transition shadow"
+          style="background-color: var(--frame-red);"
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reset Confirmation Modal -->
+  <div
+    id="resetModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-5 modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="resetModalTitle"
+  >
+    <div
+      class="w-full max-w-xs rounded-3xl p-5 shadow-2xl border-2 text-center"
+      style="background-color: var(--cell-cream); border-color: var(--frame-red); color: #1b2e26;"
+    >
+      <h2 id="resetModalTitle" class="font-serif-title text-xl font-bold text-[#9B2D30]">
+        Reset Board?
+      </h2>
+      <p class="text-xs text-neutral-600 mt-2 mb-5 leading-relaxed">
+        This will clear all saved photos and names from your bingo board. Are you sure?
+      </p>
+      <div class="flex items-center gap-2.5">
+        <button
+          id="cancelResetBtn"
+          type="button"
+          class="flex-1 rounded-full py-2.5 text-sm font-semibold bg-neutral-200 text-neutral-800 active:scale-95 transition"
+        >
+          Cancel
+        </button>
+        <button
+          id="confirmResetBtn"
+          type="button"
+          class="flex-1 rounded-full py-2.5 text-sm font-bold text-white active:scale-95 transition shadow"
+          style="background-color: var(--frame-red);"
+        >
+          Reset
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Preview / Poster Modal -->
+  <div
+    id="previewModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4 sm:p-6 modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="previewModalTitle"
+  >
+    <div class="w-full max-w-[420px] flex flex-col items-center">
+      <div class="w-full flex items-center justify-between mb-2.5 px-1">
+        <h2 id="previewModalTitle" class="font-serif-title text-lg font-bold text-[#F6DF6A]">
+          Poster Preview (4×6")
+        </h2>
+        <button
+          id="closePreviewBtn"
+          type="button"
+          class="rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold px-3 py-1.5 transition"
+        >
+          Close ✕
+        </button>
+      </div>
+
+      <!-- Canvas preview image container -->
+      <div class="w-full aspect-[4/6] rounded-2xl overflow-hidden shadow-2xl border border-white/20 bg-[#FFFEF0]">
+        <img
+          id="previewImage"
+          src=""
+          alt="4x6 inch Christmas Bingo Poster Preview"
+          class="w-full h-full object-contain block"
+        />
+      </div>
+
+      <!-- Footer action / note -->
+      <div class="w-full mt-3 text-center">
+        <button
+          id="modalDownloadBtn"
+          type="button"
+          class="hidden w-full rounded-full py-3 text-sm font-bold shadow-lg transition active:scale-95"
+          style="background-color: var(--cell-cream); color: #1b2e26;"
+        >
+          ⬇ Download completed board
+        </button>
+        <p id="previewIncompleteNote" class="text-xs font-semibold text-white/85 py-1">
+          Complete all 9 squares to download!
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div
+    id="toast"
+    class="fixed top-5 left-1/2 -translate-x-1/2 z-[60] hidden rounded-full px-4 py-2 text-xs font-bold shadow-xl transition"
+    style="background-color: var(--cell-cream); color: #1b2e26;"
+  ></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. DATA & STATE
+      // ============================================================
+      const STORAGE_KEY = 'ib_christmas_bingo_v1';
+
+      const SQUARES = [
+        { id: 0, emoji: '🧣', text: 'You share a common accused with' },
+        { id: 1, emoji: '📱', text: 'Has 67 in their personal/work phone' },
+        { id: 2, emoji: '⚖️', text: 'Has served at least 10 charges at once' },
+        { id: 3, emoji: '📂', text: 'Does not have any ePIR' },
+        { id: 4, emoji: '❤️', text: 'Is your work bestie' },
+        { id: 5, emoji: '💪', text: 'Can do 70 push-ups' },
+        { id: 6, emoji: '👨‍👩‍👧', text: 'Has a family member in uniformed services' },
+        { id: 7, emoji: '🎭', text: 'Is not your OC and strike a funny pose with that OC' },
+        { id: 8, emoji: '⭐', text: 'Has served more than 15 years in SPF' }
+      ];
+
+      // boardData[id] = { photo: dataUrl, name: string }
+      let boardData = {};
+      let activeSquareId = null;
+      let pendingPhotoDataUrl = null;
+      let latestPosterDataUrl = null;
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              boardData = parsed;
+            }
+          }
+        } catch (err) {
+          console.warn('Could not load saved bingo state:', err);
+          boardData = {};
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(boardData));
+        } catch (err) {
+          console.warn('localStorage quota exceeded:', err);
+          showToast('Storage almost full — photos kept for this session.');
+        }
+      }
+
+      function getCompletedCount() {
+        return Object.keys(boardData).filter((k) => boardData[k] && boardData[k].photo).length;
+      }
+
+      // ============================================================
+      // 2. DOM REFERENCES
+      // ============================================================
+      const bingoGrid = document.getElementById('bingoGrid');
+      const cameraInput = document.getElementById('cameraInput');
+      const progressText = document.getElementById('progressText');
+      const resetBtn = document.getElementById('resetBtn');
+      const primaryActionBtn = document.getElementById('primaryActionBtn');
+      const primaryActionLabel = document.getElementById('primaryActionLabel');
+
+      // Name modal
+      const nameModal = document.getElementById('nameModal');
+      const nameModalPrompt = document.getElementById('nameModalPrompt');
+      const modalThumb = document.getElementById('modalThumb');
+      const personNameInput = document.getElementById('personNameInput');
+      const nameError = document.getElementById('nameError');
+      const cancelNameBtn = document.getElementById('cancelNameBtn');
+      const saveNameBtn = document.getElementById('saveNameBtn');
+
+      // Reset modal
+      const resetModal = document.getElementById('resetModal');
+      const cancelResetBtn = document.getElementById('cancelResetBtn');
+      const confirmResetBtn = document.getElementById('confirmResetBtn');
+
+      // Preview modal
+      const previewModal = document.getElementById('previewModal');
+      const previewImage = document.getElementById('previewImage');
+      const closePreviewBtn = document.getElementById('closePreviewBtn');
+      const modalDownloadBtn = document.getElementById('modalDownloadBtn');
+      const previewIncompleteNote = document.getElementById('previewIncompleteNote');
+
+      // Toast
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.add('hidden');
+        }, 2800);
+      }
+
+      // ============================================================
+      // 3. RENDER BINGO GRID & STATUS
+      // ============================================================
+      function renderBoard() {
+        bingoGrid.innerHTML = '';
+
+        SQUARES.forEach((sq) => {
+          const entry = boardData[sq.id];
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className =
+            'bingo-cell relative w-full rounded-[12px] overflow-hidden shadow-sm focus:outline-none focus:ring-2 focus:ring-[#F6DF6A]';
+          btn.setAttribute('aria-label', sq.text);
+
+          if (entry && entry.photo) {
+            btn.innerHTML = `
+              <img
+                src="${entry.photo}"
+                alt="${sq.text}"
+                class="w-full h-full object-cover block"
+              />
+              <div class="absolute inset-x-1 bottom-1 flex justify-center pointer-events-none">
+                <span
+                  class="inline-block rounded-[6px] px-1.5 py-0.5 text-[7.5px] sm:text-[8.5px] font-bold leading-tight text-white text-center shadow"
+                  style="background-color: rgba(155, 45, 48, 0.92);"
+                >
+                  ${sq.text}
+                </span>
+              </div>
+            `;
+          } else {
+            btn.innerHTML = `
+              <div class="w-full h-full flex flex-col items-center justify-center px-1.5 py-2 text-center">
+                <span class="text-[26px] sm:text-[32px] leading-none mb-1.5 select-none" aria-hidden="true">
+                  ${sq.emoji}
+                </span>
+                <span class="text-[9.5px] sm:text-[10.5px] font-medium leading-[1.28] text-neutral-800">
+                  ${sq.text}
+                </span>
+              </div>
+            `;
+          }
+
+          btn.addEventListener('click', () => {
+            activeSquareId = sq.id;
+            cameraInput.value = '';
+            cameraInput.click();
+          });
+
+          bingoGrid.appendChild(btn);
+        });
+
+        const count = getCompletedCount();
+        progressText.textContent = `${count}/9 unique squares completed to win`;
+
+        if (count === 9) {
+          primaryActionLabel.textContent = '⬇ Download board';
+        } else {
+          primaryActionLabel.textContent = 'Preview board';
+        }
+      }
+
+      // ============================================================
+      // 4. IMAGE COMPRESSION & CAMERA FLOW
+      // ============================================================
+      function compressImageFile(file, maxDim = 720, quality = 0.78) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Failed to read image file.'));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Invalid image file.'));
+            img.onload = () => {
+              let { width, height } = img;
+              if (width > maxDim || height > maxDim) {
+                const ratio = Math.min(maxDim / width, maxDim / height);
+                width = Math.round(width * ratio);
+                height = Math.round(height * ratio);
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = width;
+              canvas.height = height;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, width, height);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      cameraInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file || activeSquareId === null) return;
+
+        try {
+          pendingPhotoDataUrl = await compressImageFile(file, 720, 0.78);
+          const sq = SQUARES[activeSquareId];
+          modalThumb.src = pendingPhotoDataUrl;
+          nameModalPrompt.textContent = sq.text;
+          personNameInput.value = (boardData[activeSquareId] && boardData[activeSquareId].name) || '';
+          nameError.classList.add('hidden');
+
+          nameModal.classList.remove('hidden');
+          nameModal.classList.add('flex');
+          setTimeout(() => personNameInput.focus(), 120);
+        } catch (err) {
+          console.error(err);
+          showToast('Could not load that photo. Please try again.');
+        }
+      });
+
+      function closeNameModal() {
+        nameModal.classList.add('hidden');
+        nameModal.classList.remove('flex');
+        pendingPhotoDataUrl = null;
+        activeSquareId = null;
+      }
+
+      cancelNameBtn.addEventListener('click', closeNameModal);
+
+      saveNameBtn.addEventListener('click', () => {
+        const name = personNameInput.value.trim();
+        if (!name) {
+          nameError.classList.remove('hidden');
+          personNameInput.focus();
+          return;
+        }
+        if (activeSquareId !== null && pendingPhotoDataUrl) {
+          boardData[activeSquareId] = {
+            photo: pendingPhotoDataUrl,
+            name: name
+          };
+          saveState();
+          renderBoard();
+          const count = getCompletedCount();
+          if (count === 9) {
+            showToast('🎉 All 9 squares done! Ready to download!');
+          } else {
+            showToast('Saved! Keep going! 🎄');
+          }
+        }
+        closeNameModal();
+      });
+
+      personNameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveNameBtn.click();
+        }
+      });
+
+      // ============================================================
+      // 5. RESET BOARD MODAL
+      // ============================================================
+      resetBtn.addEventListener('click', () => {
+        resetModal.classList.remove('hidden');
+        resetModal.classList.add('flex');
+      });
+
+      cancelResetBtn.addEventListener('click', () => {
+        resetModal.classList.add('hidden');
+        resetModal.classList.remove('flex');
+      });
+
+      confirmResetBtn.addEventListener('click', () => {
+        boardData = {};
+        saveState();
+        renderBoard();
+        resetModal.classList.add('hidden');
+        resetModal.classList.remove('flex');
+        showToast('Board cleared.');
+      });
+
+      // ============================================================
+      // 6. 4x6" FESTIVE POSTER GENERATOR (1200x1800px at 300 DPI)
+      // ============================================================
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+
+      function wrapText(ctx, text, maxWidth) {
+        const words = text.split(' ');
+        const lines = [];
+        let current = '';
+        words.forEach((word) => {
+          const test = current ? `${current} ${word}` : word;
+          if (ctx.measureText(test).width > maxWidth && current) {
+            lines.push(current);
+            current = word;
+          } else {
+            current = test;
+          }
+        });
+        if (current) lines.push(current);
+        return lines;
+      }
+
+      function loadImage(src) {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = src;
+        });
+      }
+
+      function drawHollyBranches(ctx, W) {
+        ctx.save();
+        const scaleX = W / 1200;
+        ctx.scale(scaleX, scaleX);
+
+        const drawBranch = (x1, y1, cx, cy, x2, y2, leaves) => {
+          ctx.strokeStyle = '#336247';
+          ctx.lineWidth = 4.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.quadraticCurveTo(cx, cy, x2, y2);
+          ctx.stroke();
+
+          leaves.forEach((lf) => {
+            ctx.save();
+            ctx.translate(lf.x, lf.y);
+            ctx.rotate(lf.a);
+            ctx.fillStyle = lf.c || '#4d8263';
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.quadraticCurveTo(lf.len * 0.45, -lf.w, lf.len, 0);
+            ctx.quadraticCurveTo(lf.len * 0.45, lf.w, 0, 0);
+            ctx.fill();
+            ctx.restore();
+          });
+        };
+
+        drawBranch(680, -10, 760, 100, 920, 125, [
+          { x: 720, y: 38, a: 2.3, len: 68, w: 18, c: '#2f5d42' },
+          { x: 765, y: 74, a: 2.6, len: 74, w: 19, c: '#5c9170' },
+          { x: 800, y: 92, a: 0.4, len: 65, w: 17, c: '#2f5d42' },
+          { x: 848, y: 112, a: -0.9, len: 70, w: 18, c: '#6ba07f' },
+          { x: 895, y: 122, a: 0.35, len: 62, w: 16, c: '#2f5d42' }
+        ]);
+
+        drawBranch(890, -10, 990, 95, 1185, 145, [
+          { x: 945, y: 40, a: 2.1, len: 72, w: 19, c: '#6ba07f' },
+          { x: 990, y: 78, a: -0.7, len: 68, w: 18, c: '#2f5d42' },
+          { x: 1030, y: 98, a: 2.4, len: 76, w: 20, c: '#4d8263' },
+          { x: 1085, y: 120, a: -0.4, len: 72, w: 18, c: '#2f5d42' },
+          { x: 1135, y: 136, a: 0.65, len: 66, w: 17, c: '#6ba07f' }
+        ]);
+
+        const berries = [
+          [750, 56], [774, 46], [855, 128], [878, 134],
+          [985, 108], [1005, 122], [1100, 108], [1124, 120],
+          [1160, 165], [1142, 178], [728, 18], [1045, 52]
+        ];
+        berries.forEach(([bx, by]) => {
+          ctx.fillStyle = '#B81D24';
+          ctx.beginPath();
+          ctx.arc(bx, by, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          ctx.beginPath();
+          ctx.arc(bx - 3, by - 3, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      }
+
+      function drawReindeer(ctx, gridX, gridY) {
+        ctx.save();
+        ctx.strokeStyle = '#9E0B0F';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // Left antler
+        ctx.lineWidth = 28;
+        ctx.beginPath();
+        ctx.moveTo(gridX + 100, gridY - 125);
+        ctx.quadraticCurveTo(gridX + 35, gridY - 175, gridX + 20, gridY - 245);
+        ctx.stroke();
+        ctx.lineWidth = 22;
+        ctx.beginPath();
+        ctx.moveTo(gridX + 42, gridY - 185);
+        ctx.lineTo(gridX + 82, gridY - 210);
+        ctx.moveTo(gridX + 58, gridY - 160);
+        ctx.lineTo(gridX + 12, gridY - 172);
+        ctx.stroke();
+
+        // Right antler
+        ctx.lineWidth = 28;
+        ctx.beginPath();
+        ctx.moveTo(gridX + 220, gridY - 125);
+        ctx.quadraticCurveTo(gridX + 290, gridY - 175, gridX + 305, gridY - 245);
+        ctx.stroke();
+        ctx.lineWidth = 22;
+        ctx.beginPath();
+        ctx.moveTo(gridX + 278, gridY - 185);
+        ctx.lineTo(gridX + 238, gridY - 210);
+        ctx.moveTo(gridX + 265, gridY - 160);
+        ctx.lineTo(gridX + 312, gridY - 172);
+        ctx.stroke();
+
+        // Ears
+        ctx.fillStyle = '#D9B17C';
+        ctx.beginPath();
+        ctx.ellipse(gridX + 68, gridY - 120, 42, 18, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(gridX + 250, gridY - 120, 42, 18, 0.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Head
+        ctx.fillStyle = '#D9B17C';
+        ctx.beginPath();
+        ctx.ellipse(gridX + 160, gridY - 58, 128, 92, 0, Math.PI, 0, false);
+        ctx.lineTo(gridX + 290, gridY + 12);
+        ctx.lineTo(gridX + 30, gridY + 12);
+        ctx.closePath();
+        ctx.fill();
+
+        // Cheek tufts
+        ctx.beginPath();
+        ctx.arc(gridX + 60, gridY - 35, 32, 0, Math.PI * 2);
+        ctx.arc(gridX + 260, gridY - 35, 32, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Eyes
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.ellipse(gridX + 115, gridY - 82, 10, 22, -0.08, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(gridX + 185, gridY - 82, 10, 22, 0.08, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Nose
+        ctx.beginPath();
+        ctx.ellipse(gridX + 152, gridY - 36, 36, 26, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Paws aligned symmetrically on top border of grid
+        const drawPaw = (px, py, rot) => {
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(rot);
+          ctx.fillStyle = '#D9B17C';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 56, 36, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#0D0D0D';
+          ctx.beginPath();
+          ctx.ellipse(-18, 22, 22, 15, 0.1, 0, Math.PI * 2);
+          ctx.ellipse(18, 22, 22, 15, -0.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        };
+
+        drawPaw(gridX + 46, gridY + 4, -0.14);
+        drawPaw(gridX + 274, gridY + 4, 0.14);
+
+        ctx.restore();
+      }
+
+      async function generatePosterDataUrl() {
+        if (document.fonts && document.fonts.ready) {
+          try {
+            await document.fonts.ready;
+          } catch (_) {}
+        }
+
+        // Exact 4x6" print aspect ratio (2:3 -> 1200x1800px at 300 DPI)
+        const W = 1200;
+        const H = 1800;
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+
+        // 1. Warm cream background
+        ctx.fillStyle = '#FFFEF0';
+        ctx.fillRect(0, 0, W, H);
+
+        // 2. Holly / mistletoe top-right
+        drawHollyBranches(ctx, W);
+
+        // 3. Aligned 4x6" grid geometry
+        const marginX = 84;
+        const gridX = marginX;
+        const gridW = W - marginX * 2; // 1032
+        const gridY = 385;
+        const gridH = 1272; // 3x3 cells with balanced 4:3/3:4 proportions inside 4:6" sheet
+        const pad = 22;
+        const gap = 18;
+        const cellW = (gridW - pad * 2 - gap * 2) / 3;
+        const cellH = (gridH - pad * 2 - gap * 2) / 3;
+
+        // 4. Title text aligned to grid right edge
+        ctx.save();
+        ctx.fillStyle = '#9B2D30';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'alphabetic';
+        ctx.font = '700 78px "Dancing Script", cursive';
+        ctx.fillText('have a jolly', W - marginX, 242);
+
+        ctx.font = '900 106px "Inter", Arial, sans-serif';
+        ctx.fillText('CHRISTMAS', W - marginX, 336);
+        ctx.restore();
+
+        // 5. Dark forest green outer grid frame
+        ctx.fillStyle = '#224235';
+        roundRectPath(ctx, gridX, gridY, gridW, gridH, 28);
+        ctx.fill();
+
+        // 6. Draw 3x3 cells
+        for (let i = 0; i < 9; i++) {
+          const sq = SQUARES[i];
+          const col = i % 3;
+          const row = Math.floor(i / 3);
+          const cx = gridX + pad + col * (cellW + gap);
+          const cy = gridY + pad + row * (cellH + gap);
+
+          ctx.save();
+          roundRectPath(ctx, cx, cy, cellW, cellH, 16);
+          ctx.clip();
+
+          ctx.fillStyle = '#FFFEF2';
+          ctx.fillRect(cx, cy, cellW, cellH);
+
+          const entry = boardData[sq.id];
+          if (entry && entry.photo) {
+            const img = await loadImage(entry.photo);
+            if (img) {
+              const imgRatio = img.width / img.height;
+              const cellRatio = cellW / cellH;
+              let drawW = cellW;
+              let drawH = cellH;
+              let offX = 0;
+              let offY = 0;
+              if (imgRatio > cellRatio) {
+                drawH = cellH;
+                drawW = img.width * (cellH / img.height);
+                offX = -(drawW - cellW) / 2;
+              } else {
+                drawW = cellW;
+                drawH = img.height * (cellW / img.width);
+                offY = -(drawH - cellH) / 2;
+              }
+              ctx.drawImage(img, cx + offX, cy + offY, drawW, drawH);
+            }
+
+            const grad = ctx.createLinearGradient(0, cy + cellH - 118, 0, cy + cellH);
+            grad.addColorStop(0, 'rgba(0,0,0,0)');
+            grad.addColorStop(1, 'rgba(0,0,0,0.74)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(cx, cy + cellH - 118, cellW, 118);
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '600 18px "Inter", Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            const lines = wrapText(ctx, sq.text, cellW - 28);
+            const lineH = 22;
+            const startY = cy + cellH - 18 - (lines.length - 1) * lineH;
+            lines.forEach((line, idx) => {
+              ctx.fillText(line, cx + cellW / 2, startY + idx * lineH);
+            });
+          } else {
+            ctx.fillStyle = '#1E2A24';
+            ctx.font = '500 18px "Inter", Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            const lines = wrapText(ctx, sq.text, cellW - 32);
+            const lineH = 23;
+            const startY = cy + cellH - 24 - (lines.length - 1) * lineH;
+            lines.forEach((line, idx) => {
+              ctx.fillText(line, cx + cellW / 2, startY + idx * lineH);
+            });
+          }
+
+          ctx.restore();
+        }
+
+        // 7. Reindeer aligned with the grid's left edge and top border
+        drawReindeer(ctx, gridX, gridY);
+
+        // 8. Subtle centered 4x6" caption/footer alignment
+        ctx.save();
+        ctx.fillStyle = '#224235';
+        ctx.font = '600 22px "Inter", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('IB CHRISTMAS BINGO  •  4×6"', W / 2, gridY + gridH + 72);
+        ctx.restore();
+
+        return canvas.toDataURL('image/png');
+      }
+
+      function triggerDownload(dataUrl) {
+        try {
+          // Convert the generated PNG data URL into a Blob. Safari handles
+          // Blob URLs more reliably than large Base64 data URLs for downloads.
+          const parts = dataUrl.split(',');
+          const mimeMatch = parts[0].match(/:(.*?);/);
+          if (!mimeMatch || !parts[1]) {
+            throw new Error('Invalid generated image data.');
+          }
+
+          const mime = mimeMatch[1];
+          const binary = atob(parts[1]);
+          const bytes = new Uint8Array(binary.length);
+
+          for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+
+          const blob = new Blob([bytes], { type: mime });
+          const blobUrl = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = blobUrl;
+          link.download = 'IB-Christmas-Bingo-4x6.png';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+
+          // Keep the Blob URL alive briefly so Safari can finish processing it.
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+        } catch (error) {
+          console.error('Download failed:', error);
+          // Fallback: open the generated image so it can be saved manually.
+          const newWindow = window.open();
+          if (newWindow) {
+            newWindow.document.write(
+              `<img src="${dataUrl}" alt="IB Christmas Bingo" style="display:block;max-width:100%;height:auto;margin:auto">`
+            );
+            newWindow.document.close();
+          } else {
+            showToast('Unable to download. Please allow pop-ups and try again.');
+          }
+        }
+      }
+
+      async function openPreviewModal() {
+        latestPosterDataUrl = await generatePosterDataUrl();
+        previewImage.src = latestPosterDataUrl;
+        const count = getCompletedCount();
+
+        if (count === 9) {
+          modalDownloadBtn.classList.remove('hidden');
+          previewIncompleteNote.classList.add('hidden');
+        } else {
+          modalDownloadBtn.classList.add('hidden');
+          previewIncompleteNote.classList.remove('hidden');
+          previewIncompleteNote.textContent = `Complete all 9 squares to download! (${count}/9 done)`;
+        }
+
+        previewModal.classList.remove('hidden');
+        previewModal.classList.add('flex');
+      }
+
+      primaryActionBtn.addEventListener('click', async () => {
+        const count = getCompletedCount();
+        if (count === 9) {
+          const url = await generatePosterDataUrl();
+          latestPosterDataUrl = url;
+          triggerDownload(url);
+          showToast('Downloading your 4×6" board! 🎄');
+        } else {
+          await openPreviewModal();
+        }
+      });
+
+      modalDownloadBtn.addEventListener('click', () => {
+        if (latestPosterDataUrl) {
+          triggerDownload(latestPosterDataUrl);
+          showToast('Downloading your 4×6" board! 🎄');
+        }
+      });
+
+      closePreviewBtn.addEventListener('click', () => {
+        previewModal.classList.add('hidden');
+        previewModal.classList.remove('flex');
+      });
+
+      // ============================================================
+      // 7. FALLING & ACCUMULATING SNOW CANVAS
+      // ============================================================
+      const snowCanvas = document.getElementById('snowCanvas');
+      const sCtx = snowCanvas.getContext('2d');
+      let snowW = window.innerWidth;
+      let snowH = window.innerHeight;
+      let flakes = [];
+      let snowBank = [];
+      const BANK_STEP = 6;
+
+      function initSnow() {
+        snowW = window.innerWidth;
+        snowH = window.innerHeight;
+        snowCanvas.width = snowW;
+        snowCanvas.height = snowH;
+
+        const cols = Math.ceil(snowW / BANK_STEP) + 1;
+        snowBank = new Array(cols).fill(0).map((_, i) => {
+          return 10 + Math.sin(i * 0.12) * 3.5 + Math.cos(i * 0.05) * 2.5;
+        });
+
+        const count = Math.min(85, Math.max(40, Math.floor(snowW / 12)));
+        flakes = Array.from({ length: count }, () => createFlake(true));
+      }
+
+      function createFlake(randomY = false) {
+        return {
+          x: Math.random() * snowW,
+          y: randomY ? Math.random() * snowH : -10,
+          r: 1.4 + Math.random() * 3.2,
+          speedY: 0.65 + Math.random() * 1.15,
+          drift: (Math.random() - 0.5) * 0.65,
+          phase: Math.random() * Math.PI * 2,
+          opacity: 0.55 + Math.random() * 0.45
+        };
+      }
+
+      function smoothSnowBank() {
+        for (let i = 1; i < snowBank.length - 1; i++) {
+          snowBank[i] = snowBank[i] * 0.8 + (snowBank[i - 1] + snowBank[i + 1]) * 0.1;
+        }
+      }
+
+      function animateSnow() {
+        sCtx.clearRect(0, 0, snowW, snowH);
+
+        for (let i = 0; i < flakes.length; i++) {
+          const f = flakes[i];
+          f.phase += 0.015;
+          f.x += f.drift + Math.sin(f.phase) * 0.35;
+          f.y += f.speedY;
+
+          if (f.x < -10) f.x = snowW + 10;
+          if (f.x > snowW + 10) f.x = -10;
+
+          const col = Math.max(0, Math.min(snowBank.length - 1, Math.round(f.x / BANK_STEP)));
+          const groundY = snowH - snowBank[col];
+
+          if (f.y + f.r >= groundY) {
+            if (snowBank[col] < 62) {
+              const amount = f.r * 0.24;
+              snowBank[col] += amount;
+              if (col > 0) snowBank[col - 1] += amount * 0.5;
+              if (col < snowBank.length - 1) snowBank[col + 1] += amount * 0.5;
+            }
+            flakes[i] = createFlake(false);
+            continue;
+          }
+
+          sCtx.fillStyle = `rgba(255, 255, 255, ${f.opacity})`;
+          sCtx.beginPath();
+          sCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          sCtx.fill();
+        }
+
+        if (Math.random() < 0.35) smoothSnowBank();
+
+        sCtx.fillStyle = '#F7FBFC';
+        sCtx.beginPath();
+        sCtx.moveTo(0, snowH);
+        for (let i = 0; i < snowBank.length; i++) {
+          const x = i * BANK_STEP;
+          const y = snowH - snowBank[i];
+          sCtx.lineTo(x, y);
+        }
+        sCtx.lineTo(snowW, snowH);
+        sCtx.closePath();
+        sCtx.fill();
+
+        requestAnimationFrame(animateSnow);
+      }
+
+      window.addEventListener('resize', () => {
+        initSnow();
+      });
+
+      // ============================================================
+      // 8. INIT APP
+      // ============================================================
+      loadState();
+      renderBoard();
+      initSnow();
+      animateSnow();
+    })();
+  </script>
+</body>
+</html>
